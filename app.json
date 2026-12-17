@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Smart Fashion",
+    "slug": "smart-fashion",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F3F3F3",
+    "android": {
+      "package": "com.smartfashion.app",
+      "backgroundColor": "#F3F3F3"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.smartfashion.app"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-status-bar"
+    ]
+  }
+}
