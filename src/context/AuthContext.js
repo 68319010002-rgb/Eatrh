@@ -13,6 +13,12 @@ const COIN_HISTORY_KEY = '@ecom_coin_history';
 const REDEEMED_COUPONS_KEY = '@ecom_redeemed_coupons';
 const NOTIFICATIONS_KEY = '@ecom_notifications';
 const WISHLIST_KEY = '@ecom_wishlist';
+const REVIEWS_DB_KEY = '@ecom_reviews_db';
+const RECENTLY_VIEWED_KEY = '@ecom_recently_viewed';
+const ADDRESSES_DB_KEY = '@ecom_addresses_db';
+const PAYMENT_METHODS_DB_KEY = '@ecom_payment_methods';
+const SAVED_ACCOUNTS_KEY = '@ecom_saved_accounts';
+const SECURITY_PREFS_KEY = '@ecom_security_prefs';
 
 export const ADMIN_EMAIL = 'admin@gmail.com';
 const ADMIN_SEED = {
@@ -64,6 +70,9 @@ function toSafeUser(record) {
     email: record.email,
     role: normalizeRole(record.role),
     coins: typeof record.coins === 'number' ? record.coins : 100,
+    gender: record.gender || 'ไม่ระบุ',
+    birthDate: record.birthDate || '',
+    phone: record.phone || '',
   };
 }
 
@@ -86,6 +95,12 @@ export function AuthProvider({ children }) {
   const [redeemedCoupons, setRedeemedCoupons] = useState([]);
   const [notifications, setNotifications] = useState(DEFAULT_NOTIFICATIONS);
   const [wishlist, setWishlist] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [recentlyViewed, setRecentlyViewed] = useState([]);
+  const [allAddresses, setAllAddresses] = useState([]);
+  const [allPaymentMethods, setAllPaymentMethods] = useState([]);
+  const [savedAccounts, setSavedAccounts] = useState([]);
+  const [securityPrefs, setSecurityPrefs] = useState({ twoFactor: false, loginAlert: true });
   const [loading, setLoading] = useState(true);
 
   const ordersRef = useRef([]);
@@ -95,6 +110,11 @@ export function AuthProvider({ children }) {
   const redeemedCouponsRef = useRef([]);
   const notificationsRef = useRef(DEFAULT_NOTIFICATIONS);
   const wishlistRef = useRef([]);
+  const reviewsRef = useRef([]);
+  const recentlyViewedRef = useRef([]);
+  const addressesRef = useRef([]);
+  const paymentMethodsRef = useRef([]);
+  const savedAccountsRef = useRef([]);
 
   useEffect(() => {
     ordersRef.current = orders;
@@ -125,6 +145,26 @@ export function AuthProvider({ children }) {
   }, [wishlist]);
 
   useEffect(() => {
+    reviewsRef.current = reviews;
+  }, [reviews]);
+
+  useEffect(() => {
+    recentlyViewedRef.current = recentlyViewed;
+  }, [recentlyViewed]);
+
+  useEffect(() => {
+    addressesRef.current = allAddresses;
+  }, [allAddresses]);
+
+  useEffect(() => {
+    paymentMethodsRef.current = allPaymentMethods;
+  }, [allPaymentMethods]);
+
+  useEffect(() => {
+    savedAccountsRef.current = savedAccounts;
+  }, [savedAccounts]);
+
+  useEffect(() => {
     loadSession();
   }, []);
 
@@ -140,6 +180,12 @@ export function AuthProvider({ children }) {
         savedCoupons,
         savedNotifications,
         savedWishlist,
+        savedReviews,
+        savedRecentlyViewed,
+        savedAddresses,
+        savedPayments,
+        savedAccountList,
+        savedSecurity,
       ] = await Promise.all([
         readJson(USERS_DB_KEY, []),
         readJson(SESSION_KEY, null),
@@ -150,6 +196,12 @@ export function AuthProvider({ children }) {
         readJson(REDEEMED_COUPONS_KEY, []),
         readJson(NOTIFICATIONS_KEY, null),
         readJson(WISHLIST_KEY, []),
+        readJson(REVIEWS_DB_KEY, []),
+        readJson(RECENTLY_VIEWED_KEY, []),
+        readJson(ADDRESSES_DB_KEY, []),
+        readJson(PAYMENT_METHODS_DB_KEY, []),
+        readJson(SAVED_ACCOUNTS_KEY, []),
+        readJson(SECURITY_PREFS_KEY, null),
       ]);
 
       const usersList = Array.isArray(savedUsers) ? savedUsers : [];
@@ -196,6 +248,33 @@ export function AuthProvider({ children }) {
       const initialWishlist = Array.isArray(savedWishlist) ? savedWishlist : [];
       wishlistRef.current = initialWishlist;
       setWishlist(initialWishlist);
+
+      const initialReviews = Array.isArray(savedReviews) ? savedReviews : [];
+      reviewsRef.current = initialReviews;
+      setReviews(initialReviews);
+
+      const initialRecent = Array.isArray(savedRecentlyViewed) ? savedRecentlyViewed : [];
+      recentlyViewedRef.current = initialRecent;
+      setRecentlyViewed(initialRecent);
+
+      const initialAddresses = Array.isArray(savedAddresses) ? savedAddresses : [];
+      addressesRef.current = initialAddresses;
+      setAllAddresses(initialAddresses);
+
+      const initialPayments = Array.isArray(savedPayments) ? savedPayments : [];
+      paymentMethodsRef.current = initialPayments;
+      setAllPaymentMethods(initialPayments);
+
+      const initialAccounts = Array.isArray(savedAccountList) ? savedAccountList : [];
+      savedAccountsRef.current = initialAccounts;
+      setSavedAccounts(initialAccounts);
+
+      if (savedSecurity && typeof savedSecurity === 'object') {
+        setSecurityPrefs({
+          twoFactor: Boolean(savedSecurity.twoFactor),
+          loginAlert: savedSecurity.loginAlert !== false,
+        });
+      }
     } catch (error) {
       console.error('Load DB error:', error);
     } finally {
@@ -252,7 +331,18 @@ export function AuthProvider({ children }) {
     await AsyncStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(updated));
   };
 
-  const register = async (name, email, password) => {
+  const rememberSavedAccount = async (safeUser) => {
+    if (!safeUser?.email) return;
+    const filtered = savedAccountsRef.current.filter(
+      (a) => a.email.toLowerCase() !== safeUser.email.toLowerCase()
+    );
+    const updated = [safeUser, ...filtered].slice(0, 6);
+    savedAccountsRef.current = updated;
+    setSavedAccounts(updated);
+    await AsyncStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(updated));
+  };
+
+  const register = async (name, email, password, extras = {}) => {
     if (!name || !email || !password) return { ok: false, message: 'กรุณากรอกข้อมูลให้ครบ' };
     if (password.length < 6) return { ok: false, message: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' };
 
@@ -273,6 +363,9 @@ export function AuthProvider({ children }) {
       password,
       role: 'buyer',
       coins: 100,
+      gender: extras.gender || 'ไม่ระบุ',
+      birthDate: (extras.birthDate || '').trim(),
+      phone: (extras.phone || '').trim(),
     };
     users.push(newUser);
     await AsyncStorage.setItem(USERS_DB_KEY, JSON.stringify(users));
@@ -280,7 +373,40 @@ export function AuthProvider({ children }) {
     const safeUser = toSafeUser(newUser);
     await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
     await AsyncStorage.setItem(COINS_KEY, JSON.stringify(100));
+    await rememberSavedAccount(safeUser);
     setCoins(100);
+    setUser(safeUser);
+    return { ok: true, user: safeUser };
+  };
+
+  const updateProfile = async ({ name, gender, birthDate, phone }) => {
+    if (!user) return { ok: false, message: 'กรุณาเข้าสู่ระบบก่อนแก้ไขโปรไฟล์' };
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return { ok: false, message: 'กรุณากรอกชื่อ-นามสกุล' };
+
+    const users = await readJson(USERS_DB_KEY, []);
+    const updatedUsers = users.map((item) =>
+      item.email.toLowerCase() === user.email.toLowerCase()
+        ? {
+            ...item,
+            name: cleanName,
+            gender: gender || 'ไม่ระบุ',
+            birthDate: String(birthDate || '').trim(),
+            phone: String(phone || '').trim(),
+          }
+        : item
+    );
+    await AsyncStorage.setItem(USERS_DB_KEY, JSON.stringify(updatedUsers));
+
+    const safeUser = toSafeUser({
+      ...user,
+      name: cleanName,
+      gender: gender || 'ไม่ระบุ',
+      birthDate: String(birthDate || '').trim(),
+      phone: String(phone || '').trim(),
+      coins: coinsRef.current,
+    });
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
     setUser(safeUser);
     return { ok: true, user: safeUser };
   };
@@ -292,6 +418,7 @@ export function AuthProvider({ children }) {
     if (normalizedEmail === ADMIN_EMAIL && password === ADMIN_SEED.password) {
       const safeAdmin = toSafeUser(ADMIN_SEED);
       await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(safeAdmin));
+      await rememberSavedAccount(safeAdmin);
       setUser(safeAdmin);
       return { ok: true, user: safeAdmin };
     }
@@ -310,8 +437,182 @@ export function AuthProvider({ children }) {
       role: found.email.toLowerCase() === ADMIN_EMAIL ? 'seller' : 'buyer',
     });
     await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
+    await rememberSavedAccount(safeUser);
     setUser(safeUser);
     return { ok: true, user: safeUser };
+  };
+
+  const switchAccount = async (targetEmail) => {
+    const cleanEmail = String(targetEmail || '').trim().toLowerCase();
+    const users = await readJson(USERS_DB_KEY, []);
+    const found = users.find((u) => u.email.toLowerCase() === cleanEmail);
+    const fromSaved = savedAccountsRef.current.find((a) => a.email.toLowerCase() === cleanEmail);
+    const source = found || fromSaved || (cleanEmail === ADMIN_EMAIL ? ADMIN_SEED : null);
+    if (!source) {
+      return { ok: false, message: 'ไม่พบข้อมูลบัญชีนี้ในระบบ' };
+    }
+    const safeUser = toSafeUser({
+      ...source,
+      role: cleanEmail === ADMIN_EMAIL ? 'seller' : 'buyer',
+    });
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
+    await rememberSavedAccount(safeUser);
+    setUser(safeUser);
+    return { ok: true, user: safeUser };
+  };
+
+  const changePassword = async (oldPassword, newPassword) => {
+    if (!user) return { ok: false, message: 'กรุณาเข้าสู่ระบบก่อนเปลี่ยนรหัสผ่าน' };
+    if (!oldPassword || !newPassword) return { ok: false, message: 'กรุณากรอกรหัสผ่านให้ครบ' };
+    if (newPassword.length < 6) {
+      return { ok: false, message: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร' };
+    }
+    const users = await readJson(USERS_DB_KEY, []);
+    const target = users.find((u) => u.email.toLowerCase() === user.email.toLowerCase());
+    if (!target || target.password !== oldPassword) {
+      return { ok: false, message: 'รหัสผ่านเดิมไม่ถูกต้อง' };
+    }
+    const updatedUsers = users.map((u) =>
+      u.email.toLowerCase() === user.email.toLowerCase() ? { ...u, password: newPassword } : u
+    );
+    await AsyncStorage.setItem(USERS_DB_KEY, JSON.stringify(updatedUsers));
+    return { ok: true, message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว' };
+  };
+
+  const updateSecurityPref = async (key, value) => {
+    const next = { ...securityPrefs, [key]: Boolean(value) };
+    setSecurityPrefs(next);
+    await AsyncStorage.setItem(SECURITY_PREFS_KEY, JSON.stringify(next));
+  };
+
+  const currentUserKey = (user?.email || 'guest').toLowerCase();
+
+  const addresses = useMemo(
+    () => allAddresses.filter((a) => (a.userEmail || 'guest').toLowerCase() === currentUserKey),
+    [allAddresses, currentUserKey]
+  );
+
+  const addAddress = async (draft) => {
+    const entry = {
+      id: `addr-${Date.now()}`,
+      userEmail: currentUserKey,
+      name: String(draft.name || '').trim(),
+      phone: String(draft.phone || '').trim(),
+      label: draft.label || 'บ้าน',
+      mainAddress: String(draft.mainAddress || '').trim(),
+      addressDetails: String(draft.addressDetails || '').trim(),
+      deliveryLocation: draft.deliveryLocation || null,
+      isDefault: Boolean(draft.isDefault) || addresses.length === 0,
+    };
+    const base = entry.isDefault
+      ? addressesRef.current.map((a) =>
+          (a.userEmail || 'guest').toLowerCase() === currentUserKey
+            ? { ...a, isDefault: false }
+            : a
+        )
+      : addressesRef.current;
+    const updated = [entry, ...base];
+    addressesRef.current = updated;
+    setAllAddresses(updated);
+    await AsyncStorage.setItem(ADDRESSES_DB_KEY, JSON.stringify(updated));
+    return { ok: true, address: entry };
+  };
+
+  const updateAddress = async (addressId, draft) => {
+    const updated = addressesRef.current.map((a) => {
+      if (a.id !== addressId) {
+        return draft.isDefault && (a.userEmail || 'guest').toLowerCase() === currentUserKey
+          ? { ...a, isDefault: false }
+          : a;
+      }
+      return {
+        ...a,
+        name: String(draft.name || a.name).trim(),
+        phone: String(draft.phone || a.phone).trim(),
+        label: draft.label || a.label,
+        mainAddress: String(draft.mainAddress || a.mainAddress).trim(),
+        addressDetails: String(draft.addressDetails ?? a.addressDetails).trim(),
+        deliveryLocation: draft.deliveryLocation !== undefined ? draft.deliveryLocation : a.deliveryLocation,
+        isDefault: draft.isDefault !== undefined ? Boolean(draft.isDefault) : a.isDefault,
+      };
+    });
+    addressesRef.current = updated;
+    setAllAddresses(updated);
+    await AsyncStorage.setItem(ADDRESSES_DB_KEY, JSON.stringify(updated));
+    return { ok: true };
+  };
+
+  const deleteAddress = async (addressId) => {
+    const updated = addressesRef.current.filter((a) => a.id !== addressId);
+    addressesRef.current = updated;
+    setAllAddresses(updated);
+    await AsyncStorage.setItem(ADDRESSES_DB_KEY, JSON.stringify(updated));
+    return { ok: true };
+  };
+
+  const setDefaultAddress = async (addressId) => {
+    const updated = addressesRef.current.map((a) =>
+      (a.userEmail || 'guest').toLowerCase() === currentUserKey
+        ? { ...a, isDefault: a.id === addressId }
+        : a
+    );
+    addressesRef.current = updated;
+    setAllAddresses(updated);
+    await AsyncStorage.setItem(ADDRESSES_DB_KEY, JSON.stringify(updated));
+    return { ok: true };
+  };
+
+  const paymentMethods = useMemo(
+    () =>
+      allPaymentMethods.filter((p) => (p.userEmail || 'guest').toLowerCase() === currentUserKey),
+    [allPaymentMethods, currentUserKey]
+  );
+
+  const addPaymentMethod = async (draft) => {
+    const entry = {
+      id: `pay-${Date.now()}`,
+      userEmail: currentUserKey,
+      kind: draft.kind === 'card' ? 'card' : 'bank',
+      bankName: draft.bankName || '',
+      accountName: String(draft.accountName || '').trim(),
+      accountNumber: String(draft.accountNumber || '').trim(),
+      cardType: draft.cardType || 'Visa',
+      cardLast4: String(draft.cardNumber || '').replace(/\D/g, '').slice(-4),
+      expiry: String(draft.expiry || '').trim(),
+      isDefault: Boolean(draft.isDefault) || paymentMethods.length === 0,
+    };
+    const base = entry.isDefault
+      ? paymentMethodsRef.current.map((p) =>
+          (p.userEmail || 'guest').toLowerCase() === currentUserKey
+            ? { ...p, isDefault: false }
+            : p
+        )
+      : paymentMethodsRef.current;
+    const updated = [entry, ...base];
+    paymentMethodsRef.current = updated;
+    setAllPaymentMethods(updated);
+    await AsyncStorage.setItem(PAYMENT_METHODS_DB_KEY, JSON.stringify(updated));
+    return { ok: true, method: entry };
+  };
+
+  const deletePaymentMethod = async (methodId) => {
+    const updated = paymentMethodsRef.current.filter((p) => p.id !== methodId);
+    paymentMethodsRef.current = updated;
+    setAllPaymentMethods(updated);
+    await AsyncStorage.setItem(PAYMENT_METHODS_DB_KEY, JSON.stringify(updated));
+    return { ok: true };
+  };
+
+  const setDefaultPaymentMethod = async (methodId) => {
+    const updated = paymentMethodsRef.current.map((p) =>
+      (p.userEmail || 'guest').toLowerCase() === currentUserKey
+        ? { ...p, isDefault: p.id === methodId }
+        : p
+    );
+    paymentMethodsRef.current = updated;
+    setAllPaymentMethods(updated);
+    await AsyncStorage.setItem(PAYMENT_METHODS_DB_KEY, JSON.stringify(updated));
+    return { ok: true };
   };
 
   const toggleWishlist = async (productId) => {
@@ -332,6 +633,49 @@ export function AuthProvider({ children }) {
     setWishlist(updated);
     await AsyncStorage.setItem(WISHLIST_KEY, JSON.stringify(updated));
   };
+
+  const addOrderReview = async ({ orderId, productId, rating, comment, imageUri = '' }) => {
+    const entry = {
+      id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      orderId,
+      productId,
+      rating: Math.max(1, Math.min(5, Number(rating) || 5)),
+      comment: String(comment || '').trim(),
+      imageUri: imageUri || '',
+      authorName: user?.name || 'ลูกค้าผู้ซื้อ',
+      date: new Date().toLocaleDateString('th-TH'),
+    };
+    const filtered = reviewsRef.current.filter(
+      (r) => !(r.orderId === orderId && r.productId === productId)
+    );
+    const updated = [entry, ...filtered];
+    reviewsRef.current = updated;
+    setReviews(updated);
+    await AsyncStorage.setItem(REVIEWS_DB_KEY, JSON.stringify(updated));
+    return { ok: true, review: entry };
+  };
+
+  const addRecentlyViewed = useCallback(async (productId) => {
+    if (!productId) return;
+    const filtered = recentlyViewedRef.current.filter((id) => id !== productId);
+    const updated = [productId, ...filtered].slice(0, 12);
+    recentlyViewedRef.current = updated;
+    setRecentlyViewed(updated);
+    await AsyncStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(updated));
+  }, []);
+
+  const removeRecentlyViewed = useCallback(async (productId) => {
+    const updated = recentlyViewedRef.current.filter((id) => id !== productId);
+    recentlyViewedRef.current = updated;
+    setRecentlyViewed(updated);
+    await AsyncStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(updated));
+  }, []);
+
+  const clearRecentlyViewed = useCallback(async () => {
+    recentlyViewedRef.current = [];
+    setRecentlyViewed([]);
+    await AsyncStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify([]));
+  }, []);
 
   const logout = async () => {
     await AsyncStorage.removeItem(SESSION_KEY);
@@ -515,11 +859,32 @@ export function AuthProvider({ children }) {
       notifications,
       unreadNotificationsCount,
       wishlist,
+      reviews,
+      recentlyViewed,
+      addresses,
+      paymentMethods,
+      savedAccounts,
+      securityPrefs,
       register,
       login,
       logout,
+      switchAccount,
+      changePassword,
+      updateSecurityPref,
+      updateProfile,
+      addAddress,
+      updateAddress,
+      deleteAddress,
+      setDefaultAddress,
+      addPaymentMethod,
+      deletePaymentMethod,
+      setDefaultPaymentMethod,
       toggleWishlist,
       removeFromWishlist,
+      addOrderReview,
+      addRecentlyViewed,
+      removeRecentlyViewed,
+      clearRecentlyViewed,
       saveOrder,
       updateOrderStatus,
       redeemCoinsForCoupon,
@@ -541,6 +906,15 @@ export function AuthProvider({ children }) {
       notifications,
       unreadNotificationsCount,
       wishlist,
+      reviews,
+      recentlyViewed,
+      addresses,
+      paymentMethods,
+      savedAccounts,
+      securityPrefs,
+      addRecentlyViewed,
+      removeRecentlyViewed,
+      clearRecentlyViewed,
       findProduct,
     ]
   );

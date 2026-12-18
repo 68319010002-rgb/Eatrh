@@ -14,16 +14,21 @@ export function CartProvider({ children }) {
         return [
           ...prev,
           {
-            id: `${product.id}-${size}-${color}`,
+            id: `${product.id}-${size}-${color}-${Date.now()}`,
             product,
             size,
             color,
             quantity: 1,
+            selected: true,
           },
         ];
       }
       const next = [...prev];
-      next[index] = { ...next[index], quantity: next[index].quantity + 1 };
+      next[index] = {
+        ...next[index],
+        quantity: next[index].quantity + 1,
+        selected: true,
+      };
       return next;
     });
   };
@@ -38,21 +43,105 @@ export function CartProvider({ children }) {
     );
   };
 
+  const toggleSelectItem = (id) => {
+    setItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, selected: item.selected === false } : item))
+    );
+  };
+
+  const allSelected = useMemo(
+    () => items.length > 0 && items.every((item) => item.selected !== false),
+    [items]
+  );
+
+  const toggleSelectAll = () => {
+    const nextValue = !allSelected;
+    setItems((prev) => prev.map((item) => ({ ...item, selected: nextValue })));
+  };
+
+  const updateItemOptions = (id, newSize, newColor, newImage) => {
+    setItems((prev) => {
+      const current = prev.find((item) => item.id === id);
+      if (!current) return prev;
+
+      const updatedProduct = newImage ? { ...current.product, image: newImage } : current.product;
+      const duplicate = prev.find(
+        (item) =>
+          item.id !== id &&
+          item.product.id === current.product.id &&
+          item.size === newSize &&
+          (item.color || '') === (newColor || '')
+      );
+
+      if (duplicate) {
+        return prev
+          .filter((item) => item.id !== id)
+          .map((item) =>
+            item.id === duplicate.id
+              ? { ...item, quantity: item.quantity + current.quantity, selected: true }
+              : item
+          );
+      }
+
+      return prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              product: updatedProduct,
+              size: newSize,
+              color: newColor,
+            }
+          : item
+      );
+    });
+  };
+
   const removeItem = (id) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const removeItemsByIds = (ids = []) => {
+    const idSet = new Set(ids);
+    setItems((prev) => prev.filter((item) => !idSet.has(item.id)));
+  };
+
   const clearCart = () => setItems([]);
 
-  const total = items.reduce(
-    (sum, item) => sum + item.product.price * item.quantity,
-    0
-  );
+  const total = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
 
+  const selectedItems = useMemo(
+    () => items.filter((item) => item.selected !== false),
+    [items]
+  );
+  const selectedTotal = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
+    [selectedItems]
+  );
+  const selectedCount = useMemo(
+    () => selectedItems.reduce((sum, item) => sum + item.quantity, 0),
+    [selectedItems]
+  );
+
   const value = useMemo(
-    () => ({ items, addItem, changeQuantity, removeItem, clearCart, total, count }),
-    [items, total, count]
+    () => ({
+      items,
+      selectedItems,
+      selectedTotal,
+      selectedCount,
+      allSelected,
+      addItem,
+      changeQuantity,
+      toggleSelectItem,
+      toggleSelectAll,
+      updateItemOptions,
+      removeItem,
+      removeItemsByIds,
+      clearCart,
+      total,
+      count,
+    }),
+    [items, selectedItems, selectedTotal, selectedCount, allSelected, total, count]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

@@ -5,7 +5,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CartProvider } from './src/context/CartContext';
-import { AuthContext, AuthProvider } from './src/context/AuthContext';
+import { ADMIN_EMAIL, AuthContext, AuthProvider } from './src/context/AuthContext';
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import ProductDetailScreen from './src/screens/ProductDetailScreen';
@@ -19,6 +19,9 @@ import RewardsScreen from './src/screens/RewardsScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
 import HelpCenterScreen from './src/screens/HelpCenterScreen';
+import WishlistScreen from './src/screens/WishlistScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
+import AccountSettingsScreen from './src/screens/AccountSettingsScreen';
 import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator();
@@ -46,9 +49,14 @@ function RootNavigation() {
     );
   }
 
+  const isAdminSeller =
+    Boolean(user) &&
+    user.role === 'seller' &&
+    user.email?.toLowerCase() === ADMIN_EMAIL;
+
   const initialRouteName = !user
     ? 'Login'
-    : user.role === 'seller'
+    : isAdminSeller
       ? 'SellerDashboard'
       : 'Home';
 
@@ -76,6 +84,9 @@ function RootNavigation() {
         <Stack.Screen name="Chat" component={ChatScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
         <Stack.Screen name="HelpCenter" component={HelpCenterScreen} />
+        <Stack.Screen name="Wishlist" component={WishlistScreen} />
+        <Stack.Screen name="Profile" component={ProfileScreen} />
+        <Stack.Screen name="AccountSettings" component={AccountSettingsScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

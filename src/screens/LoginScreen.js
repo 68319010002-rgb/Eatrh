@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ADMIN_EMAIL, AuthContext } from '../context/AuthContext';
 import { colors } from '../theme';
 
+const GENDER_OPTIONS = ['ชาย', 'หญิง', 'ไม่ระบุ'];
 const REMEMBER_EMAIL_KEY = '@ecom_remembered_email';
 const WEB_NO_OUTLINE = Platform.OS === 'web' ? { outlineStyle: 'none' } : null;
 
@@ -24,6 +25,8 @@ export default function LoginScreen({ navigation }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [gender, setGender] = useState('ไม่ระบุ');
+  const [birthDate, setBirthDate] = useState('');
   const [rememberEmail, setRememberEmail] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -57,7 +60,7 @@ export default function LoginScreen({ navigation }) {
     setError('');
     try {
       const res = isRegister
-        ? await register(name, email, password)
+        ? await register(name, email, password, { gender, birthDate })
         : await login(email, password);
       if (!res.ok) {
         setError(res.message);
@@ -113,16 +116,43 @@ export default function LoginScreen({ navigation }) {
             </View>
 
             {isRegister ? (
-              <TextInput
-                style={[styles.input, WEB_NO_OUTLINE]}
-                placeholder="ชื่อ-นามสกุล"
-                placeholderTextColor={colors.faint}
-                value={name}
-                onChangeText={(text) => {
-                  setName(text);
-                  setError('');
-                }}
-              />
+              <>
+                <TextInput
+                  style={[styles.input, WEB_NO_OUTLINE]}
+                  placeholder="ชื่อ-นามสกุล"
+                  placeholderTextColor={colors.faint}
+                  value={name}
+                  onChangeText={(text) => {
+                    setName(text);
+                    setError('');
+                  }}
+                />
+                <Text style={styles.optLabel}>เพศ (ไม่บังคับ)</Text>
+                <View style={styles.genderRow}>
+                  {GENDER_OPTIONS.map((opt) => {
+                    const active = gender === opt;
+                    return (
+                      <Pressable
+                        key={opt}
+                        style={[styles.genderChip, active && styles.genderChipActive]}
+                        onPress={() => setGender(opt)}
+                      >
+                        <Text style={[styles.genderText, active && styles.genderTextActive]}>
+                          {opt}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.optLabel}>วัน/เดือน/ปีเกิด (ไม่บังคับ)</Text>
+                <TextInput
+                  style={[styles.input, WEB_NO_OUTLINE]}
+                  placeholder="DD/MM/YYYY (เช่น 15/08/2542)"
+                  placeholderTextColor={colors.faint}
+                  value={birthDate}
+                  onChangeText={setBirthDate}
+                />
+              </>
             ) : null}
 
             <TextInput
@@ -284,6 +314,20 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: colors.navy },
   tabText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
   tabTextActive: { color: colors.white },
+  optLabel: { fontSize: 12, fontWeight: '700', color: colors.navy, marginBottom: 6 },
+  genderRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  genderChip: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 10,
+    paddingVertical: 9,
+    alignItems: 'center',
+    backgroundColor: colors.bg,
+  },
+  genderChipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
+  genderText: { fontSize: 13, fontWeight: '700', color: colors.navy },
+  genderTextActive: { color: colors.white },
   input: {
     backgroundColor: colors.bg,
     borderWidth: 1,

@@ -5,7 +5,11 @@ export const CATEGORIES = [
   { id: 'pants', label: 'กางเกง' },
   { id: 'shoes', label: 'รองเท้า' },
   { id: 'bags', label: 'กระเป๋า' },
-  { id: 'accessories', label: 'เครื่องประดับ & ไลฟ์สไตล์' },
+  { id: 'accessories', label: 'เครื่องประดับ' },
+  { id: 'home_decor', label: 'ของแต่งบ้าน' },
+  { id: 'gadgets', label: 'ไอที & แกดเจ็ต' },
+  { id: 'lifestyle', label: 'เครื่องเขียน & ไลฟ์สไตล์' },
+  { id: 'beauty', label: 'สกินแคร์ & น้ำหอม' },
 ];
 
 const img = (id) =>
@@ -88,6 +92,7 @@ export const PRODUCTS = [
     description:
       'ผ้าลินินน้ำหนักเบา ทรงหลวมเล็กน้อย ระบายอากาศได้ดี ใส่ได้ตั้งแต่เช้าจนเย็นโดยไม่ยับง่าย',
     image: img('photo-1596755094514-f87e34085b2c'),
+    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
     sizes: ['S', 'M', 'L', 'XL'],
     colors: [
       { name: 'ขาวไอวอรี', hex: '#F4F1EA', image: img('photo-1596755094514-f87e34085b2c') },
@@ -122,6 +127,7 @@ export const PRODUCTS = [
     description:
       'ทรงครอปไหล่มีโครงสร้าง สีเทาอ่อนตัดกับกางเกงโทนกลาง ใส่ทับเสื้อยืดแล้วดูเป็นชุดทันที',
     image: img('photo-1594938298603-c8148c4dae35'),
+    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4',
     sizes: ['S', 'M', 'L', 'XL'],
     colors: [
       { name: 'เทาซิลเวอร์', hex: '#8F9AA6', image: img('photo-1594938298603-c8148c4dae35') },
@@ -190,6 +196,7 @@ export const PRODUCTS = [
     description:
       'หนังเรียบไร้โลโก้ใหญ่ พื้นยางบาง ใส่กับยีนส์และสแล็คได้ทั้งคู่โดยไม่ทำลุคดูหนัก',
     image: img('photo-1549298916-b41d501d3772'),
+    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4',
     sizes: ['39', '40', '41', '42', '43'],
     colors: [
       { name: 'ขาวคลีน', hex: '#F8FAFC', image: img('photo-1549298916-b41d501d3772') },
@@ -307,6 +314,7 @@ export const PRODUCTS = [
     description:
       'ผ้าซาตินเนื้อเนียนเงาละมุน คอถ่วงช่วยขับช่วงไหล่และลำคอ เหมาะสำหรับดินเนอร์และงานสำคัญ',
     image: img('photo-1595777457583-95e059d581b8'),
+    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4',
     sizes: ['S', 'M', 'L', 'XL'],
     colors: [
       { name: 'แชมเปญโกลด์', hex: '#E6D3B3', image: img('photo-1595777457583-95e059d581b8') },
@@ -392,7 +400,7 @@ export const PRODUCTS = [
   {
     id: 'sf-18',
     name: 'น้ำหอม Eau de Parfum กลิ่น White Cedar',
-    category: 'accessories',
+    category: 'beauty',
     price: 2890,
     description:
       'กลิ่นหอมสะอาดแนว Woody Floral ผสมซีดาร์วูด มะกรูด และไวท์มัสก์ ติดทนนาน 8-10 ชั่วโมง',
@@ -450,6 +458,237 @@ export const PRODUCTS = [
     ],
     sizeChart: SHOE_SIZE_CHART,
     matches: ['sf-05', 'sf-03'],
+  },
+  {
+    id: 'sf-21',
+    name: 'โคมไฟตั้งโต๊ะมินิมอลไร้สาย',
+    category: 'home_decor',
+    price: 1890,
+    description:
+      'ตัวเรือนอะลูมิเนียมอโนไดซ์ ปรับแสงได้ 3 ระดับ (Warm/Neutral/Daylight) ชาร์จผ่าน USB-C ใช้งานได้นาน 18 ชม.',
+    image: img('photo-1507473885765-e6ed057f782c'),
+    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4',
+    sizes: ['Standard'],
+    colors: [
+      { name: 'ขาวแมตต์', hex: '#F4F4F0', image: img('photo-1507473885765-e6ed057f782c') },
+      { name: 'ดำกราไฟต์', hex: '#23272D', image: img('photo-1513506003901-1e6a229e2d15') },
+      { name: 'ทองแชมเปญ', hex: '#C8A97E', image: img('photo-1540932239986-30128078f3c5') },
+    ],
+    sizeChart: {
+      unit: 'ซม. / W',
+      note: 'รับประกันสินค้า 1 ปี พร้อมสายชาร์จ USB-C ในกล่อง',
+      columns: ['รุ่น', 'ความสูง', 'เส้นผ่านศูนย์กลาง', 'กำลังไฟ'],
+      rows: [['Standard', '28 ซม.', '12 ซม.', '5W LED (2,600mAh)']],
+    },
+    matches: ['sf-22', 'sf-29'],
+  },
+  {
+    id: 'sf-22',
+    name: 'เทียนหอมอโรมา Soy Wax กลิ่น Sandalwood',
+    category: 'home_decor',
+    price: 790,
+    description:
+      'ไขถั่วเหลืองธรรมชาติ 100% ไส้เทียนฝ้ายไร้ควันดำ ผสานกลิ่นไม้จันทน์ วนิลา และเบอร์กาม็อต',
+    image: img('photo-1603006905003-be475563bc59'),
+    sizes: ['200 g', '350 g'],
+    colors: [
+      { name: 'แก้วใสขุ่น', hex: '#ECE9E2', image: img('photo-1603006905003-be475563bc59') },
+      { name: 'แก้วสีอำพัน', hex: '#9A6338', image: img('photo-1602874801007-bd458bb1b8b6') },
+    ],
+    sizeChart: {
+      unit: 'กรัม / ชม.',
+      note: 'ควรจุดครั้งละ 1-2 ชั่วโมงเพื่อการเผาไหม้ที่สม่ำเสมอ',
+      columns: ['ขนาด', 'น้ำหนักเทียน', 'ระยะเวลาจุด'],
+      rows: [
+        ['200 g', '200 กรัม', '35 - 40 ชม.'],
+        ['350 g', '350 กรัม', '60 - 70 ชม.'],
+      ],
+    },
+    matches: ['sf-21', 'sf-18'],
+  },
+  {
+    id: 'sf-23',
+    name: 'แก้วเก็บความเย็นสแตนเลส 304',
+    category: 'lifestyle',
+    price: 650,
+    description:
+      'ผนังสุญญากาศ 2 ชั้น เก็บความเย็นได้นาน 24 ชม. เคลือบผิว Powder Coat จับถนัดไม่เป็นไอน้ำ',
+    image: img('photo-1602143407151-7111542de6e8'),
+    sizes: ['500 ml', '750 ml'],
+    colors: [
+      { name: 'น้ำเงินกรมท่า', hex: '#0F2942', image: img('photo-1602143407151-7111542de6e8') },
+      { name: 'ขาวครีม', hex: '#F1EFEA', image: img('photo-1589365278144-c9e705f843ba') },
+      { name: 'โรสพิงก์', hex: '#D95360', image: img('photo-1570831739435-6601aa3fa4fb') },
+    ],
+    sizeChart: {
+      unit: 'มล. / ซม.',
+      note: 'ปลอดสาร BPA ใส่ช่องวางแก้วในรถยนต์ได้',
+      columns: ['ความจุ', 'สูง', 'เส้นผ่านศูนย์กลาง', 'น้ำหนัก'],
+      rows: [
+        ['500 ml', '22 ซม.', '7.2 ซม.', '290 กรัม'],
+        ['750 ml', '26 ซม.', '7.8 ซม.', '360 กรัม'],
+      ],
+    },
+    matches: ['sf-25', 'sf-26'],
+  },
+  {
+    id: 'sf-24',
+    name: 'หูฟังไร้สาย ANC Studio Minimal',
+    category: 'gadgets',
+    price: 4290,
+    description:
+      'ระบบตัดเสียงรบกวน Active Noise Cancelling สูงสุด 42dB ฟองน้ำเมมโมรีโฟมนุ่ม แบตเตอรี่ 45 ชม.',
+    image: img('photo-1505740420928-5e560c06d30e'),
+    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4',
+    sizes: ['One Size'],
+    colors: [
+      { name: 'ดำแมตต์', hex: '#1B1F24', image: img('photo-1505740420928-5e560c06d30e') },
+      { name: 'เงินไทเทเนียม', hex: '#CBD5E1', image: img('photo-1546435770-a3e426bf472b') },
+      { name: 'เบจแชมเปญ', hex: '#D6C8B8', image: img('photo-1583394838336-acd977736f90') },
+    ],
+    sizeChart: {
+      unit: 'สเปก',
+      note: 'รองรับ Bluetooth 5.3 เชื่อมต่อพร้อมกันได้ 2 อุปกรณ์',
+      columns: ['รุ่น', 'ไดรเวอร์', 'แบตเตอรี่', 'น้ำหนัก'],
+      rows: [['One Size', '40 มม.', '45 ชม. (ANC Off)', '245 กรัม']],
+    },
+    matches: ['sf-26', 'sf-30'],
+  },
+  {
+    id: 'sf-25',
+    name: 'สมุดโน้ตปกหนังแท้พร้อมสายรัด',
+    category: 'lifestyle',
+    price: 590,
+    description:
+      'กระดาษถนอมสายตา 100 แกรม 192 หน้า เปิดกางได้ 180 องศา หมึกไม่ซึมทะลุ เหมาะสำหรับจดงานและแพลนเนอร์',
+    image: img('photo-1544816155-12df9643f363'),
+    sizes: ['A5', 'B5'],
+    colors: [
+      { name: 'น้ำตาลแทน', hex: '#8B5A2B', image: img('photo-1544816155-12df9643f363') },
+      { name: 'ดำออบซิเดียน', hex: '#1E242B', image: img('photo-1517842645767-c639042777db') },
+      { name: 'กรมท่า', hex: '#0F2942', image: img('photo-1531346878377-a5be20888e57') },
+    ],
+    sizeChart: {
+      unit: 'ซม.',
+      note: 'มีริบบิ้นคั่นหน้า 2 เส้น และซองเก็บนามบัตรด้านหลัง',
+      columns: ['ขนาด', 'กว้าง', 'ยาว', 'จำนวนหน้า'],
+      rows: [
+        ['A5', '14.8 ซม.', '21.0 ซม.', '192 หน้า'],
+        ['B5', '17.6 ซม.', '25.0 ซม.', '192 หน้า'],
+      ],
+    },
+    matches: ['sf-23', 'sf-27'],
+  },
+  {
+    id: 'sf-26',
+    name: 'พาวเวอร์แบงก์บางเฉียบ 10,000 mAh',
+    category: 'gadgets',
+    price: 1290,
+    description:
+      'รองรับชาร์จเร็ว PD 20W และ MagSafe ผิวอลูมิเนียมด้านระบายความร้อนได้ดี ผ่านมาตรฐานนำขึ้นเครื่องบินได้',
+    image: img('photo-1609091839311-d5365f9ff1c5'),
+    sizes: ['10,000 mAh'],
+    colors: [
+      { name: 'เทาสเปซเกรย์', hex: '#4B5563', image: img('photo-1609091839311-d5365f9ff1c5') },
+      { name: 'ขาวเซรามิก', hex: '#F3F4F6', image: img('photo-1583863788434-e58a36330cf0') },
+    ],
+    sizeChart: {
+      unit: 'มม. / W',
+      note: 'พอร์ต USB-C Bi-Directional 20W + Wireless 15W',
+      columns: ['ความจุ', 'ขนาด', 'ความหนา', 'น้ำหนัก'],
+      rows: [['10,000 mAh', '104 × 68 มม.', '13.5 มม.', '185 กรัม']],
+    },
+    matches: ['sf-24', 'sf-30'],
+  },
+  {
+    id: 'sf-27',
+    name: 'กระเป๋าสตางค์หนังแท้ทรง Slim',
+    category: 'accessories',
+    price: 1490,
+    description:
+      'หนังฟูลเกรนตัดเย็บประณีต ใส่บัตรได้ 6-8 ใบพร้อมช่องธนบัตร ป้องกันการสแกนบัตร RFID',
+    image: img('photo-1627123424574-724758594e93'),
+    sizes: ['One Size'],
+    colors: [
+      { name: 'ดำคลาสสิก', hex: '#14181F', image: img('photo-1627123424574-724758594e93') },
+      { name: 'น้ำตาลเอสเพรสโซ', hex: '#5A3A22', image: img('photo-1553062407-98eeb64c6a62') },
+    ],
+    sizeChart: {
+      unit: 'ซม.',
+      note: 'มาพร้อมกล่องของขวัญและถุงผ้ากันฝุ่น',
+      columns: ['ขนาด', 'กว้าง', 'สูง', 'ความหนา'],
+      rows: [['One Size', '11.0 ซม.', '8.5 ซม.', '1.0 ซม.']],
+    },
+    matches: ['sf-10', 'sf-25'],
+  },
+  {
+    id: 'sf-28',
+    name: 'เซรั่มบำรุงผิวหน้า Hydra Glow Peptide',
+    category: 'beauty',
+    price: 1590,
+    description:
+      'เซรั่มเข้มข้นผสาน Hyaluronic Acid 8 โมเลกุลและ Peptide Complex เติมความชุ่มชื้นและเสริมเกราะป้องกันผิว',
+    image: img('photo-1620916566398-39f1143ab7be'),
+    sizes: ['30 ml', '50 ml'],
+    colors: [
+      { name: 'สูตร Original', hex: '#E8F1F5', image: img('photo-1620916566398-39f1143ab7be') },
+      { name: 'สูตร Calming', hex: '#E6F0EC', image: img('photo-1608248597279-f99d160bfcbc') },
+    ],
+    sizeChart: {
+      unit: 'มล.',
+      note: 'ปราศจากแอลกอฮอล์ พาราเบน และน้ำหอม ผ่านการทดสอบแพทย์ผิวหนัง',
+      columns: ['ขนาด', 'ปริมาณสุทธิ', 'ระยะเวลาใช้'],
+      rows: [
+        ['30 ml', '30 มล.', '1.5 - 2 เดือน'],
+        ['50 ml', '50 มล.', '3 - 4 เดือน'],
+      ],
+    },
+    matches: ['sf-18', 'sf-22'],
+  },
+  {
+    id: 'sf-29',
+    name: 'แจกันเซรามิกปั้นมือทรงมินิมอล',
+    category: 'home_decor',
+    price: 950,
+    description:
+      'เซรามิกเนื้อด้านสไตล์นอร์ดิก ใส่ดอกไม้สดหรือดอกไม้แห้งตกแต่งโต๊ะทำงานและห้องนั่งเล่นได้อย่างลงตัว',
+    image: img('photo-1578500494198-246f612d3b3d'),
+    sizes: ['S (18 ซม.)', 'M (24 ซม.)'],
+    colors: [
+      { name: 'ขาวทราย', hex: '#EDE8E0', image: img('photo-1578500494198-246f612d3b3d') },
+      { name: 'เทาหิน', hex: '#9CA3AF', image: img('photo-1612196808214-b8e1d6145a8c') },
+    ],
+    sizeChart: {
+      unit: 'ซม.',
+      note: 'เคลือบกันน้ำภายใน 100% สามารถใส่น้ำได้',
+      columns: ['ขนาด', 'ความสูง', 'ปากแจกัน', 'ฐาน'],
+      rows: [
+        ['S (18 ซม.)', '18 ซม.', '5.5 ซม.', '9 ซม.'],
+        ['M (24 ซม.)', '24 ซม.', '7.0 ซม.', '11 ซม.'],
+      ],
+    },
+    matches: ['sf-21', 'sf-22'],
+  },
+  {
+    id: 'sf-30',
+    name: 'แท่นชาร์จไร้สายผ้าทอ 3-in-1',
+    category: 'gadgets',
+    price: 1690,
+    description:
+      'ชาร์จสมาร์ทโฟน นาฬิกา และหูฟังได้พร้อมกันในแท่นเดียว หุ้มผ้าทอพรีเมียมกันรอยขีดข่วน',
+    image: img('photo-1586816879360-004f5b0c51e5'),
+    sizes: ['Standard (15W)'],
+    colors: [
+      { name: 'เทาผ้าทอ', hex: '#6B7280', image: img('photo-1586816879360-004f5b0c51e5') },
+      { name: 'กรมท่า', hex: '#0F2942', image: img('photo-1615526675159-e248c3021d3f') },
+    ],
+    sizeChart: {
+      unit: 'มม. / W',
+      note: 'รองรับมาตรฐาน Qi Fast Charge สำหรับ iOS และ Android',
+      columns: ['รุ่น', 'ขนาดแท่น', 'กำลังไฟรวม', 'พอร์ตเข้า'],
+      rows: [['Standard (15W)', '160 × 85 × 12 มม.', '25W Max', 'USB-C']],
+    },
+    matches: ['sf-24', 'sf-26'],
   },
 ];
 

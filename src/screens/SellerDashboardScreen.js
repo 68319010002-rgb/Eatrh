@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -424,6 +425,21 @@ export default function SellerDashboardScreen({ navigation }) {
                   {order.customerPhone ? ` · โทร ${order.customerPhone}` : ''}
                 </Text>
                 <Text style={styles.orderMeta}>ที่อยู่: {order.customerAddress || '-'}</Text>
+                {order.deliveryLocation?.lat ? (
+                  <Pressable
+                    style={styles.mapLinkRow}
+                    onPress={() =>
+                      Linking.openURL(
+                        `https://www.google.com/maps/search/?api=1&query=${order.deliveryLocation.lat},${order.deliveryLocation.lng}`
+                      ).catch(() => {})
+                    }
+                  >
+                    <Ionicons name="location-outline" size={14} color={colors.navy} />
+                    <Text style={styles.mapLinkText}>
+                      ดูพิกัดหมุด ({order.deliveryLocation.lat.toFixed(4)}, {order.deliveryLocation.lng.toFixed(4)})
+                    </Text>
+                  </Pressable>
+                ) : null}
                 {(order.items || []).map((item, idx) => (
                   <Text key={item.id || `${order.id}-${idx}`} style={styles.orderLine}>
                     {item.product?.name || 'สินค้า'} · {item.size || '-'}
@@ -431,6 +447,18 @@ export default function SellerDashboardScreen({ navigation }) {
                   </Text>
                 ))}
                 <Text style={styles.orderTotal}>ยอดสุทธิ {formatPrice(order.total)}</Text>
+                <Text style={styles.orderMeta}>
+                  ชำระเงิน: {order.paymentMethodLabel || 'โอนเงิน / QR'}
+                  {order.paymentMethod === 'card' && order.cardLast4
+                    ? ` (ลงท้าย ${order.cardLast4})`
+                    : ''}
+                  {order.paymentMethod === 'ewallet' && order.walletProvider
+                    ? ` · ${order.walletProvider}`
+                    : ''}
+                  {order.paymentMethod === 'installment'
+                    ? ` (${order.installmentMonths || 3} เดือน)`
+                    : ''}
+                </Text>
                 {order.slipUri ? (
                   <Image source={{ uri: order.slipUri }} style={styles.slip} />
                 ) : (
@@ -675,6 +703,20 @@ const styles = StyleSheet.create({
   statusText: { color: colors.accent, fontSize: 11, fontWeight: '800' },
   statusTextDone: { color: colors.success },
   orderMeta: { color: colors.muted, fontSize: 12 },
+  mapLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    alignSelf: 'flex-start',
+    marginTop: 2,
+  },
+  mapLinkText: { fontSize: 11, fontWeight: '700', color: colors.navy },
   orderLine: { color: colors.text, fontSize: 13 },
   orderTotal: { marginTop: 4, fontWeight: '800', color: colors.navy },
   slip: { width: '100%', height: 180, borderRadius: 12, marginTop: 8, backgroundColor: '#E7EEF4' },

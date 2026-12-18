@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { useCart } from '../context/CartContext';
 import { AuthContext } from '../context/AuthContext';
 import { Header } from '../components/Header';
 import { CartButton } from '../components/CartButton';
+import { ProductVideoPlayer } from '../components/ProductVideoPlayer';
 import { colors, formatPrice } from '../theme';
 
 const FALLBACK_COLORS = [
@@ -74,11 +75,22 @@ function Stars({ value }) {
 }
 
 export default function ProductDetailScreen({ navigation, route }) {
-  const { catalog, findProduct } = useContext(AuthContext);
+  const { catalog, findProduct, reviews: allReviews, addRecentlyViewed } = useContext(AuthContext);
   const product = findProduct(route.params?.productId);
   const matches = product ? getStyleMatches(product, catalog) : [];
   const { addItem } = useCart();
   const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    if (product?.id) {
+      addRecentlyViewed(product.id);
+    }
+  }, [product?.id, addRecentlyViewed]);
+
+  const productReviews = useMemo(
+    () => (product ? allReviews.filter((r) => r.productId === product.id) : []),
+    [allReviews, product]
+  );
 
   const colorOptions = useMemo(() => {
     if (Array.isArray(product?.colors) && product.colors.length > 0) {
@@ -120,8 +132,18 @@ export default function ProductDetailScreen({ navigation, route }) {
   const displayImage = activeColor?.image || product.image;
   const sizeChart = product.sizeChart || FALLBACK_SIZE_CHART;
 
-  const rating = ratingOf(product.id);
-  const reviews = reviewCount(product.id);
+  const baseRating = ratingOf(product.id);
+  const baseReviews = reviewCount(product.id);
+  const totalReviews = baseReviews + productReviews.length;
+  const rating =
+    productReviews.length > 0
+      ? Math.round(
+          ((baseRating * baseReviews +
+            productReviews.reduce((sum, r) => sum + Number(r.rating || 5), 0)) /
+            totalReviews) *
+            10
+        ) / 10
+      : baseRating;
   const stock = stockOf(product.id);
 
   const onAdd = () => {
@@ -159,7 +181,7 @@ export default function ProductDetailScreen({ navigation, route }) {
           <View style={styles.ratingRow}>
             <Stars value={rating} />
             <Text style={styles.ratingText}>
-              {rating.toFixed(1)} · {reviews} รีวิว
+              {rating.toFixed(1)} · {totalReviews} รีวิว
             </Text>
           </View>
           <Text style={styles.price}>{formatPrice(product.price)}</Text>
@@ -209,6 +231,48 @@ export default function ProductDetailScreen({ navigation, route }) {
                 </Pressable>
               );
             })}
+          </View>
+
+          {product.videoUrl ? (
+            <View style={styles.videoSection}>
+              <View style={styles.videoHead}>
+                <Ionicons name="videocam-outline" size={18} color={colors.navy} />
+                <Text style={styles.sectionNoMargin}>วิดีโอรีวิวสินค้า</Text>
+              </View>
+              <ProductVideoPlayer
+                videoUrl={product.videoUrl}
+                posterUrl={displayImage}
+                title={product.name}
+              />
+            </View>
+          ) : null}
+
+          <View style={styles.reviewsSection}>
+            <View style={styles.videoHead}>
+              <Ionicons name="chatbox-ellipses-outline" size={18} color={colors.navy} />
+              <Text style={styles.sectionNoMargin}>
+                รีวิวจากผู้ซื้อจริง ({productReviews.length})
+              </Text>
+            </View>
+            {productReviews.length === 0 ? (
+              <Text style={styles.noReviewText}>
+                ยังไม่มีรีวิวจากคำสั่งซื้อในระบบ (สั่งซื้อและรับสินค้าแล้วสามารถเขียนรีวิวได้ในหน้าติดตามพัสดุ)
+              </Text>
+            ) : (
+              productReviews.map((rev) => (
+                <View key={rev.id} style={styles.reviewCard}>
+                  <View style={styles.reviewHead}>
+                    <Text style={styles.reviewAuthor}>{rev.authorName}</Text>
+                    <Text style={styles.reviewDate}>{rev.date}</Text>
+                  </View>
+                  <Stars value={rev.rating} />
+                  {rev.comment ? <Text style={styles.reviewComment}>{rev.comment}</Text> : null}
+                  {rev.imageUri ? (
+                    <Image source={{ uri: rev.imageUri }} style={styles.reviewImage} />
+                  ) : null}
+                </View>
+              ))
+            )}
           </View>
         </View>
 
@@ -438,6 +502,24 @@ const styles = StyleSheet.create({
   sizeActive: { backgroundColor: colors.navy, borderColor: colors.navy },
   sizeText: { fontSize: 14, fontWeight: '700', color: colors.navy },
   sizeTextActive: { color: colors.white },
+  videoSection: { marginTop: 6, marginBottom: 14 },
+  videoHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sectionNoMargin: { fontSize: 15, fontWeight: '800', color: colors.navy },
+  reviewsSection: { marginTop: 10, marginBottom: 14, gap: 8 },
+  noReviewText: { fontSize: 12, color: colors.muted, lineHeight: 18 },
+  reviewCard: {
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  reviewHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  reviewAuthor: { fontSize: 13, fontWeight: '800', color: colors.navy },
+  reviewDate: { fontSize: 11, color: colors.faint },
+  reviewComment: { fontSize: 13, color: colors.text, lineHeight: 19 },
+  reviewImage: { width: 100, height: 100, borderRadius: 10, backgroundColor: '#E7EEF4' },
   suggest: { marginTop: 10, paddingHorizontal: 18, paddingBottom: 8 },
   suggestHint: { marginTop: 4, fontSize: 13, color: colors.muted },
   matchRow: { flexDirection: 'row', gap: 10, marginTop: 14 },

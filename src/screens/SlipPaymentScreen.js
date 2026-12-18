@@ -30,13 +30,17 @@ export default function SlipPaymentScreen({ route, navigation }) {
     mainAddress = '',
     addressDetails = '',
     customerAddress = '',
-    paymentMethod = 'full',
+    deliveryLocation = null,
+    paymentMethod = 'promptpay',
+    paymentMethodLabel = 'พร้อมเพย์ QR / โอนผ่านบัญชีธนาคาร',
+    cardLast4 = '',
+    walletProvider = '',
     installmentMonths = 1,
     installmentBank = '',
   } = route.params || {};
 
   const { saveOrder, coins, redeemedCoupons } = useContext(AuthContext);
-  const { clearCart } = useCart();
+  const { removeItemsByIds } = useCart();
 
   const [couponInput, setCouponInput] = useState('');
   const [discountInfo, setDiscountInfo] = useState(EMPTY_DISCOUNT);
@@ -90,10 +94,12 @@ export default function SlipPaymentScreen({ route, navigation }) {
     }
   };
 
+  const requiresSlip = paymentMethod === 'promptpay' || paymentMethod === 'full';
+
   const handleConfirmOrder = async () => {
     if (saving || successOrder) return;
-    if (!slipUri) {
-      setNotice({ type: 'error', text: 'กรุณาอัปโหลดรูปสลิป/หลักฐานยืนยันการชำระเงินก่อน' });
+    if (requiresSlip && !slipUri) {
+      setNotice({ type: 'error', text: 'กรุณาอัปโหลดรูปสลิปยืนยันการโอนเงินก่อนยืนยันคำสั่งซื้อ' });
       return;
     }
     setSaving(true);
@@ -104,7 +110,11 @@ export default function SlipPaymentScreen({ route, navigation }) {
         mainAddress: mainAddress || customerAddress,
         addressDetails,
         customerAddress: customerAddress || mainAddress,
+        deliveryLocation,
         paymentMethod,
+        paymentMethodLabel,
+        cardLast4,
+        walletProvider,
         installmentMonths,
         installmentBank,
         monthlyAmount: finalMonthly,
@@ -116,7 +126,7 @@ export default function SlipPaymentScreen({ route, navigation }) {
         total: finalTotal,
         slipUri,
       });
-      clearCart();
+      removeItemsByIds(items.map((item) => item.id));
       setNotice(null);
       setSuccessOrder(order);
     } catch {
@@ -137,18 +147,29 @@ export default function SlipPaymentScreen({ route, navigation }) {
         <Text style={styles.title}>ชำระเงิน & แนบสลิป</Text>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            {paymentMethod === 'installment'
-              ? `แผนผ่อนชำระ 0% (${installmentMonths} เดือน)`
-              : 'ช่องทางการโอนเงิน (PromptPay)'}
-          </Text>
+          <Text style={styles.sectionTitle}>{paymentMethodLabel}</Text>
           {paymentMethod === 'installment' ? (
             <>
               <Text style={styles.bankInfo}>{installmentBank}</Text>
               <Text style={styles.accountNo}>
                 {formatPrice(finalMonthly)} / เดือน × {installmentMonths} งวด
               </Text>
-              <Text style={styles.muted}>แนบหลักฐานการทำรายการผ่อนชำระหรือสลิปงวดแรก</Text>
+              <Text style={styles.muted}>ผ่อนชำระ 0% ไม่มีดอกเบี้ย (จำลอง)</Text>
+            </>
+          ) : paymentMethod === 'card' ? (
+            <>
+              <Text style={styles.bankInfo}>บัตรเครดิต / บัตรเดบิต (ลงท้าย {cardLast4 || '****'})</Text>
+              <Text style={styles.muted}>ระบบตัดบัตรอัตโนมัติ (จำลอง) ไม่ต้องแนบสลิป</Text>
+            </>
+          ) : paymentMethod === 'ewallet' ? (
+            <>
+              <Text style={styles.bankInfo}>{walletProvider || 'E-Wallet'}</Text>
+              <Text style={styles.muted}>ชำระผ่านกระเป๋าเงินอิเล็กทรอนิกส์ (จำลอง)</Text>
+            </>
+          ) : paymentMethod === 'cod' ? (
+            <>
+              <Text style={styles.bankInfo}>ชำระเงินปลายทางเมื่อรับพัสดุ (COD)</Text>
+              <Text style={styles.muted}>เตรียมยอดชำระ {formatPrice(finalTotal)} ให้พนักงานจัดส่ง (ไม่ต้องแนบสลิป)</Text>
             </>
           ) : (
             <>
@@ -264,19 +285,23 @@ export default function SlipPaymentScreen({ route, navigation }) {
           ) : null}
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>แนบสลิปยืนยันการโอนเงิน</Text>
-          <Pressable style={styles.uploadBox} onPress={pickSlipImage}>
-            {slipUri ? (
-              <Image source={{ uri: slipUri }} style={styles.slipPreview} />
-            ) : (
-              <View style={styles.uploadEmpty}>
-                <Ionicons name="image-outline" size={28} color={colors.navy} />
-                <Text style={styles.uploadText}>กดเพื่อเลือกรูปสลิปจากเครื่อง</Text>
-              </View>
-            )}
-          </Pressable>
-        </View>
+        {paymentMethod !== 'cod' && paymentMethod !== 'card' ? (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>
+              {requiresSlip ? 'แนบสลิปยืนยันการโอนเงิน *' : 'แนบหลักฐานการชำระเงิน (ไม่บังคับ)'}
+            </Text>
+            <Pressable style={styles.uploadBox} onPress={pickSlipImage}>
+              {slipUri ? (
+                <Image source={{ uri: slipUri }} style={styles.slipPreview} />
+              ) : (
+                <View style={styles.uploadEmpty}>
+                  <Ionicons name="image-outline" size={28} color={colors.navy} />
+                  <Text style={styles.uploadText}>กดเพื่อเลือกรูปสลิปจากเครื่อง</Text>
+                </View>
+              )}
+            </Pressable>
+          </View>
+        ) : null}
 
         {notice ? (
           <View style={[styles.notice, notice.type === 'ok' ? styles.noticeOk : styles.noticeBad]}>

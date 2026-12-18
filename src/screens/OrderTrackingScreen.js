@@ -1,19 +1,23 @@
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import {
   Image,
   Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthContext, ORDER_STATUSES } from '../context/AuthContext';
 import { Header } from '../components/Header';
+import { InteractiveMap, STORE_LOCATION } from '../components/InteractiveMap';
 import { colors, formatPrice } from '../theme';
 
 const STEPS = [
@@ -23,23 +27,88 @@ const STEPS = [
   { key: 'จัดส่งสำเร็จ', label: 'จัดส่งสำเร็จ', icon: 'checkmark-done-outline' },
 ];
 
+const DEFAULT_DEST = {
+  lat: 13.7563,
+  lng: 100.5018,
+  label: 'ปลายทางจัดส่ง',
+};
+
 function normalizeStatus(status) {
   if (status === 'สำเร็จ') return 'จัดส่งสำเร็จ';
   if (ORDER_STATUSES.includes(status)) return status;
   return 'รอตรวจสอบสลิป';
 }
 
-export default function OrderTrackingScreen({ navigation }) {
-  const { user, orders } = useContext(AuthContext);
+function calcDistanceKm(a, b) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lng - a.lng);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return Math.max(0.4, R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s)));
+}
+
+export default function OrderTrackingScreen({ navigation, route }) {
+  const { user, orders, reviews, addOrderReview } = useContext(AuthContext);
   const insets = useSafeAreaInsets();
+  const [statusFilter, setStatusFilter] = useState(route?.params?.initialStatus || 'all');
+  const [detailOrder, setDetailOrder] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [expandedSlipId, setExpandedSlipId] = useState(null);
   const [callNoticeId, setCallNoticeId] = useState(null);
+  const [courierStep, setCourierStep] = useState(0.35);
+
+  const [reviewTarget, setReviewTarget] = useState(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewImageUri, setReviewImageUri] = useState('');
+  const [reviewError, setReviewError] = useState('');
+
+  useEffect(() => {
+    if (route?.params?.initialStatus) {
+      setStatusFilter(route.params.initialStatus);
+    }
+  }, [route?.params?.initialStatus]);
 
   const myOrders = useMemo(() => {
     const email = user?.email || 'guest';
     return orders.filter((order) => (order.userEmail || 'guest') === email);
   }, [orders, user]);
+
+  const statusCounts = useMemo(() => {
+    const counts = {
+      all: myOrders.length,
+      รอตรวจสอบสลิป: 0,
+      กำลังเตรียมพัสดุ: 0,
+      กำลังจัดส่ง: 0,
+      จัดส่งสำเร็จ: 0,
+    };
+    myOrders.forEach((o) => {
+      const s = normalizeStatus(o.status);
+      if (counts[s] !== undefined) counts[s] += 1;
+    });
+    return counts;
+  }, [myOrders]);
+
+  const filteredOrders = useMemo(() => {
+    if (statusFilter === 'all') return myOrders;
+    return myOrders.filter((o) => normalizeStatus(o.status) === statusFilter);
+  }, [myOrders, statusFilter]);
+
+  const hasShippingOrder = useMemo(
+    () => myOrders.some((o) => normalizeStatus(o.status) === 'กำลังจัดส่ง'),
+    [myOrders]
+  );
+
+  useEffect(() => {
+    if (!hasShippingOrder) return undefined;
+    const timer = setInterval(() => {
+      setCourierStep((prev) => (prev >= 0.9 ? 0.25 : Number((prev + 0.12).toFixed(2))));
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [hasShippingOrder]);
 
   const handleCopyTracking = async (orderId, trackingNo) => {
     try {
@@ -49,7 +118,7 @@ export default function OrderTrackingScreen({ navigation }) {
         await Share.share({ message: trackingNo });
       }
     } catch {
-      // Fallback: still show inline copied feedback since text is selectable
+      // Fallback: inline copied feedback
     }
     setCopiedId(orderId);
     setTimeout(() => {
@@ -65,6 +134,61 @@ export default function OrderTrackingScreen({ navigation }) {
     Linking.openURL(`tel:${phoneNumber.replace(/[^0-9]/g, '')}`).catch(() =>
       setCallNoticeId(orderId)
     );
+  };
+
+  const openGoogleMapsDirections = (dest) => {
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}`;
+    Linking.openURL(url).catch(() => {});
+  };
+
+  const openReviewModal = (orderId, item) => {
+    setReviewTarget({ orderId, item });
+    setReviewRating(5);
+    setReviewComment('');
+    setReviewImageUri('');
+    setReviewError('');
+  };
+
+  const pickReviewImage = async () => {
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setReviewError('กรุณาอนุญาตการเข้าถึงรูปภาพ');
+          return;
+        }
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.4,
+        base64: true,
+      });
+      if (res.canceled || !res.assets?.length) return;
+      const asset = res.assets[0];
+      const uri =
+        asset.base64 && asset.base64.length < 400000
+          ? `data:image/jpeg;base64,${asset.base64}`
+          : asset.uri;
+      setReviewImageUri(uri);
+    } catch {
+      setReviewError('เลือกรูปไม่สำเร็จ ลองอีกครั้ง');
+    }
+  };
+
+  const submitReview = async () => {
+    if (!reviewTarget) return;
+    if (!reviewComment.trim()) {
+      setReviewError('กรุณาพิมพ์ข้อความรีวิวสินค้าสักเล็กน้อย');
+      return;
+    }
+    await addOrderReview({
+      orderId: reviewTarget.orderId,
+      productId: reviewTarget.item.product?.id,
+      rating: reviewRating,
+      comment: reviewComment.trim(),
+      imageUri: reviewImageUri,
+    });
+    setReviewTarget(null);
   };
 
   return (
@@ -100,7 +224,58 @@ export default function OrderTrackingScreen({ navigation }) {
             </Text>
           </View>
 
-          {myOrders.map((order) => {
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterBar}
+          >
+            <Pressable
+              style={[styles.filterPill, statusFilter === 'all' && styles.filterPillActive]}
+              onPress={() => setStatusFilter('all')}
+            >
+              <Text style={[styles.filterPillText, statusFilter === 'all' && styles.filterPillTextActive]}>
+                ทั้งหมด ({statusCounts.all})
+              </Text>
+            </Pressable>
+            {STEPS.map((st) => {
+              const active = statusFilter === st.key;
+              const cnt = statusCounts[st.key] || 0;
+              return (
+                <Pressable
+                  key={st.key}
+                  style={[styles.filterPill, active && styles.filterPillActive]}
+                  onPress={() => setStatusFilter(st.key)}
+                >
+                  <Ionicons
+                    name={st.icon}
+                    size={14}
+                    color={active ? colors.white : colors.navy}
+                  />
+                  <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
+                    {st.label}
+                  </Text>
+                  {cnt > 0 ? (
+                    <View style={[styles.filterBadge, active && styles.filterBadgeActive]}>
+                      <Text style={[styles.filterBadgeText, active && styles.filterBadgeTextActive]}>
+                        {cnt}
+                      </Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {filteredOrders.length === 0 ? (
+            <View style={styles.emptyFilter}>
+              <Ionicons name="cube-outline" size={32} color={colors.faint} />
+              <Text style={styles.emptyFilterText}>
+                ไม่มีคำสั่งซื้อในสถานะ “{statusFilter}”
+              </Text>
+            </View>
+          ) : null}
+
+          {filteredOrders.map((order) => {
             const currentStatus = normalizeStatus(order.status);
             const currentIndex = Math.max(
               0,
@@ -111,27 +286,53 @@ export default function OrderTrackingScreen({ navigation }) {
             const isCopied = copiedId === order.id;
             const isSlipOpen = expandedSlipId === order.id;
 
+            const destPin = order.deliveryLocation?.lat
+              ? order.deliveryLocation
+              : DEFAULT_DEST;
+            const progressRatio =
+              currentIndex === 3 ? 1 : currentIndex === 2 ? courierStep : 0;
+            const courierPin =
+              currentIndex >= 2
+                ? {
+                    lat:
+                      STORE_LOCATION.lat +
+                      (destPin.lat - STORE_LOCATION.lat) * progressRatio,
+                    lng:
+                      STORE_LOCATION.lng +
+                      (destPin.lng - STORE_LOCATION.lng) * progressRatio,
+                  }
+                : null;
+            const totalKm = calcDistanceKm(STORE_LOCATION, destPin);
+            const remainingKm = Math.max(0, totalKm * (1 - progressRatio));
+            const etaMins = Math.max(3, Math.round(remainingKm * 4.5));
+
             return (
               <View key={order.id} style={styles.card}>
                 <View style={styles.cardHeader}>
-                  <View>
+                  <Pressable style={styles.cardHeaderLeft} onPress={() => setDetailOrder(order)}>
                     <Text style={styles.orderId}>{order.id}</Text>
                     <Text style={styles.orderDate}>{order.date}</Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      currentIndex === 3 && styles.statusBadgeDone,
-                    ]}
-                  >
-                    <Text
+                  </Pressable>
+                  <View style={styles.cardHeaderRight}>
+                    <View
                       style={[
-                        styles.statusBadgeText,
-                        currentIndex === 3 && styles.statusBadgeTextDone,
+                        styles.statusBadge,
+                        currentIndex === 3 && styles.statusBadgeDone,
                       ]}
                     >
-                      {currentStatus}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.statusBadgeText,
+                          currentIndex === 3 && styles.statusBadgeTextDone,
+                        ]}
+                      >
+                        {currentStatus}
+                      </Text>
+                    </View>
+                    <Pressable style={styles.detailChip} onPress={() => setDetailOrder(order)}>
+                      <Ionicons name="document-text-outline" size={13} color={colors.navy} />
+                      <Text style={styles.detailChipText}>รายละเอียด</Text>
+                    </Pressable>
                   </View>
                 </View>
 
@@ -213,32 +414,96 @@ export default function OrderTrackingScreen({ navigation }) {
                   })}
                 </View>
 
+                <View style={styles.mapSection}>
+                  <View style={styles.mapHeader}>
+                    <View style={styles.mapTitleRow}>
+                      <Ionicons name="map-outline" size={17} color={colors.navy} />
+                      <Text style={styles.mapTitle}>แผนที่ติดตามพัสดุแบบเรียลไทม์</Text>
+                    </View>
+                    {currentIndex === 2 ? (
+                      <View style={styles.liveBadge}>
+                        <View style={styles.liveDot} />
+                        <Text style={styles.liveText}>LIVE</Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <InteractiveMap
+                    mode="tracking"
+                    storePin={STORE_LOCATION}
+                    destPin={destPin}
+                    courierPin={courierPin}
+                    height={210}
+                  />
+
+                  <View style={styles.etaRow}>
+                    <Text style={styles.etaText}>
+                      {currentIndex === 3
+                        ? 'ถึงปลายทางเรียบร้อยแล้ว'
+                        : currentIndex === 2
+                          ? `ระยะทางคงเหลือ ~${remainingKm.toFixed(1)} กม. · ถึงใน ~${etaMins} นาที`
+                          : `ระยะทางจัดส่ง ~${totalKm.toFixed(1)} กม.`}
+                    </Text>
+                    <Pressable
+                      style={styles.gmapBtn}
+                      onPress={() => openGoogleMapsDirections(destPin)}
+                    >
+                      <Ionicons name="navigate-outline" size={14} color={colors.white} />
+                      <Text style={styles.gmapBtnText}>เปิดเส้นทางใน Google Maps</Text>
+                    </Pressable>
+                  </View>
+                </View>
+
                 <View style={styles.divider} />
 
                 <Text style={styles.subHeading}>รายการสินค้า</Text>
-                {(order.items || []).map((item, idx) => (
-                  <View key={item.id || `${order.id}-${idx}`} style={styles.itemRow}>
-                    {item.product?.image ? (
-                      <Image source={{ uri: item.product.image }} style={styles.itemThumb} />
-                    ) : (
-                      <View style={[styles.itemThumb, styles.itemThumbFallback]}>
-                        <Ionicons name="shirt-outline" size={18} color={colors.faint} />
+                {(order.items || []).map((item, idx) => {
+                  const alreadyReviewed = reviews.some(
+                    (r) => r.orderId === order.id && r.productId === item.product?.id
+                  );
+                  return (
+                    <View key={item.id || `${order.id}-${idx}`} style={styles.itemWrap}>
+                      <View style={styles.itemRow}>
+                        {item.product?.image ? (
+                          <Image source={{ uri: item.product.image }} style={styles.itemThumb} />
+                        ) : (
+                          <View style={[styles.itemThumb, styles.itemThumbFallback]}>
+                            <Ionicons name="shirt-outline" size={18} color={colors.faint} />
+                          </View>
+                        )}
+                        <View style={styles.itemInfo}>
+                          <Text style={styles.itemName} numberOfLines={1}>
+                            {item.product?.name || 'สินค้า'}
+                          </Text>
+                          <Text style={styles.itemMeta}>
+                            ไซส์ {item.size || '-'}
+                            {item.color ? ` · สี ${item.color}` : ''} × {item.quantity}
+                          </Text>
+                        </View>
+                        <Text style={styles.itemPrice}>
+                          {formatPrice((item.product?.price || 0) * (item.quantity || 1))}
+                        </Text>
                       </View>
-                    )}
-                    <View style={styles.itemInfo}>
-                      <Text style={styles.itemName} numberOfLines={1}>
-                        {item.product?.name || 'สินค้า'}
-                      </Text>
-                      <Text style={styles.itemMeta}>
-                        ไซส์ {item.size || '-'}
-                        {item.color ? ` · สี ${item.color}` : ''} × {item.quantity}
-                      </Text>
+
+                      {currentIndex === 3 && item.product?.id ? (
+                        alreadyReviewed ? (
+                          <View style={styles.reviewedPill}>
+                            <Ionicons name="checkmark-circle" size={14} color={colors.success} />
+                            <Text style={styles.reviewedText}>ให้คะแนนและรีวิวสินค้านี้แล้ว</Text>
+                          </View>
+                        ) : (
+                          <Pressable
+                            style={styles.reviewBtn}
+                            onPress={() => openReviewModal(order.id, item)}
+                          >
+                            <Ionicons name="star-outline" size={15} color={colors.navy} />
+                            <Text style={styles.reviewBtnText}>ให้คะแนนและรีวิวสินค้า</Text>
+                          </Pressable>
+                        )
+                      ) : null}
                     </View>
-                    <Text style={styles.itemPrice}>
-                      {formatPrice((item.product?.price || 0) * (item.quantity || 1))}
-                    </Text>
-                  </View>
-                ))}
+                  );
+                })}
 
                 <View style={styles.totalBox}>
                   {order.discount > 0 ? (
@@ -253,9 +518,22 @@ export default function OrderTrackingScreen({ navigation }) {
                     <Text style={styles.totalLabel}>ยอดชำระสุทธิ</Text>
                     <Text style={styles.totalValue}>{formatPrice(order.total)}</Text>
                   </View>
+                  <Text style={styles.paymentMeta}>
+                    วิธีชำระเงิน: {order.paymentMethodLabel || 'พร้อมเพย์ QR / โอนผ่านบัญชีธนาคาร'}
+                    {order.paymentMethod === 'card' && order.cardLast4
+                      ? ` (ลงท้าย ${order.cardLast4})`
+                      : ''}
+                    {order.paymentMethod === 'ewallet' && order.walletProvider
+                      ? ` · ${order.walletProvider}`
+                      : ''}
+                  </Text>
                   {order.paymentMethod === 'installment' ? (
                     <Text style={styles.installmentInfo}>
-                      ผ่อน 0% × {order.installmentMonths || 3} เดือน (งวดละ {formatPrice(order.monthlyAmount || Math.ceil(order.total / (order.installmentMonths || 3)))}) · {order.installmentBank}
+                      ผ่อน 0% × {order.installmentMonths || 3} เดือน (งวดละ{' '}
+                      {formatPrice(
+                        order.monthlyAmount || Math.ceil(order.total / (order.installmentMonths || 3))
+                      )}
+                      ) · {order.installmentBank}
                     </Text>
                   ) : null}
                 </View>
@@ -276,6 +554,9 @@ export default function OrderTrackingScreen({ navigation }) {
                     <Text style={styles.addressText}>
                       {order.mainAddress || order.customerAddress || '-'}
                       {order.addressDetails ? `\nรายละเอียดเพิ่มเติม: ${order.addressDetails}` : ''}
+                      {order.deliveryLocation?.lat
+                        ? `\nพิกัดหมุด: ${order.deliveryLocation.lat.toFixed(4)}, ${order.deliveryLocation.lng.toFixed(4)}`
+                        : ''}
                     </Text>
                   </View>
                 </View>
@@ -286,7 +567,9 @@ export default function OrderTrackingScreen({ navigation }) {
                     <Text style={styles.courierTitle}>ข้อมูลติดต่อผู้ส่งสินค้า</Text>
                   </View>
                   <Text style={styles.courierMeta}>ขนส่ง: Flash Express Priority</Text>
-                  <Text style={styles.courierMeta}>พนักงานจัดส่ง: คุณสมชาย ใจดี (สายด่วน 089-456-7890)</Text>
+                  <Text style={styles.courierMeta}>
+                    พนักงานจัดส่ง: คุณสมชาย ใจดี (สายด่วน 089-456-7890)
+                  </Text>
                   <Text style={styles.courierMeta}>เลขพัสดุ: {trackingNo}</Text>
                   <View style={styles.courierActions}>
                     <Pressable
@@ -341,6 +624,154 @@ export default function OrderTrackingScreen({ navigation }) {
           })}
         </ScrollView>
       )}
+
+      <Modal
+        visible={Boolean(reviewTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReviewTarget(null)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setReviewTarget(null)}>
+          <Pressable style={styles.reviewModalCard} onPress={() => {}}>
+            <View style={styles.reviewModalHead}>
+              <Text style={styles.reviewModalTitle}>ให้คะแนนและรีวิวสินค้า</Text>
+              <Pressable onPress={() => setReviewTarget(null)} style={styles.reviewModalClose}>
+                <Ionicons name="close" size={20} color={colors.navy} />
+              </Pressable>
+            </View>
+
+            {reviewTarget ? (
+              <>
+                <Text style={styles.reviewProductName}>
+                  {reviewTarget.item.product?.name}
+                </Text>
+
+                <View style={styles.starPickerRow}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Pressable key={star} onPress={() => setReviewRating(star)} hitSlop={6}>
+                      <Ionicons
+                        name={star <= reviewRating ? 'star' : 'star-outline'}
+                        size={30}
+                        color={star <= reviewRating ? colors.accent : colors.faint}
+                      />
+                    </Pressable>
+                  ))}
+                </View>
+
+                <TextInput
+                  value={reviewComment}
+                  onChangeText={(text) => {
+                    setReviewComment(text);
+                    setReviewError('');
+                  }}
+                  placeholder="แชร์ความประทับใจ คุณภาพสินค้า หรือไซส์ที่ใส่..."
+                  placeholderTextColor={colors.faint}
+                  style={[
+                    styles.reviewInput,
+                    Platform.OS === 'web' ? { outlineStyle: 'none' } : null,
+                  ]}
+                  multiline
+                  numberOfLines={3}
+                  textAlignVertical="top"
+                />
+
+                <Pressable style={styles.attachBtn} onPress={pickReviewImage}>
+                  <Ionicons name="image-outline" size={16} color={colors.navy} />
+                  <Text style={styles.attachBtnText}>
+                    {reviewImageUri ? 'เปลี่ยนรูปภาพรีวิว' : 'แนบรูปภาพรีวิว (ไม่บังคับ)'}
+                  </Text>
+                </Pressable>
+
+                {reviewImageUri ? (
+                  <Image source={{ uri: reviewImageUri }} style={styles.reviewPreviewImg} />
+                ) : null}
+
+                {reviewError ? <Text style={styles.reviewError}>{reviewError}</Text> : null}
+
+                <Pressable style={styles.submitReviewBtn} onPress={submitReview}>
+                  <Text style={styles.submitReviewText}>ส่งรีวิวสินค้า</Text>
+                </Pressable>
+              </>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={Boolean(detailOrder)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDetailOrder(null)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setDetailOrder(null)}>
+          <Pressable style={styles.detailModalCard} onPress={() => {}}>
+            <View style={styles.reviewModalHead}>
+              <Text style={styles.reviewModalTitle}>รายละเอียดคำสั่งซื้อ</Text>
+              <Pressable onPress={() => setDetailOrder(null)} style={styles.reviewModalClose}>
+                <Ionicons name="close" size={20} color={colors.navy} />
+              </Pressable>
+            </View>
+            {detailOrder ? (
+              <ScrollView showsVerticalScrollIndicator={false} style={styles.detailScroll}>
+                <Text style={styles.orderId}>{detailOrder.id}</Text>
+                <Text style={styles.orderDate}>{detailOrder.date}</Text>
+                <Text style={styles.detailStatus}>
+                  สถานะปัจจุบัน: {normalizeStatus(detailOrder.status)}
+                </Text>
+                {detailOrder.trackingNumber ? (
+                  <Text style={styles.detailMeta}>เลขพัสดุ: {detailOrder.trackingNumber}</Text>
+                ) : null}
+                <View style={styles.addressBox}>
+                  <Text style={styles.subHeading}>ข้อมูลผู้รับ & ที่อยู่จัดส่ง</Text>
+                  <Text style={styles.detailMeta}>
+                    ผู้รับ: {detailOrder.customerName || detailOrder.userName || '-'}
+                  </Text>
+                  <Text style={styles.detailMeta}>โทร: {detailOrder.customerPhone || '-'}</Text>
+                  <Text style={styles.detailMeta}>
+                    ที่อยู่: {detailOrder.mainAddress || detailOrder.customerAddress || '-'}
+                    {detailOrder.addressDetails ? ` (${detailOrder.addressDetails})` : ''}
+                  </Text>
+                  {detailOrder.deliveryLocation?.lat ? (
+                    <Pressable
+                      style={styles.gmapBtn}
+                      onPress={() => openGoogleMapsDirections(detailOrder.deliveryLocation)}
+                    >
+                      <Ionicons name="navigate-outline" size={14} color={colors.white} />
+                      <Text style={styles.gmapBtnText}>เปิดพิกัดใน Google Maps</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <Text style={[styles.subHeading, { marginTop: 12 }]}>รายการสินค้าในออเดอร์</Text>
+                {(detailOrder.items || []).map((item, idx) => (
+                  <View key={item.id || `${detailOrder.id}-d-${idx}`} style={styles.itemRow}>
+                    {item.product?.image ? (
+                      <Image source={{ uri: item.product.image }} style={styles.itemThumb} />
+                    ) : null}
+                    <View style={styles.itemInfo}>
+                      <Text style={styles.itemName}>{item.product?.name || 'สินค้า'}</Text>
+                      <Text style={styles.itemMeta}>
+                        ไซส์ {item.size || '-'}
+                        {item.color ? ` · สี ${item.color}` : ''} × {item.quantity}
+                      </Text>
+                    </View>
+                    <Text style={styles.itemPrice}>
+                      {formatPrice((item.product?.price || 0) * (item.quantity || 1))}
+                    </Text>
+                  </View>
+                ))}
+
+                <View style={styles.totalBox}>
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>ยอดชำระสุทธิ</Text>
+                    <Text style={styles.totalValue}>{formatPrice(detailOrder.total)}</Text>
+                  </View>
+                </View>
+              </ScrollView>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -442,15 +873,74 @@ const styles = StyleSheet.create({
   copyBtnDone: { backgroundColor: colors.success, borderColor: colors.success },
   copyText: { fontSize: 12, fontWeight: '700', color: colors.navy },
   copyTextDone: { color: colors.white },
+  mapSection: {
+    marginTop: 8,
+    backgroundColor: colors.bg,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 12,
+    gap: 10,
+  },
+  mapHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  mapTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  mapTitle: { fontSize: 13, fontWeight: '800', color: colors.navy },
+  liveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.accentLight,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
+  liveText: { fontSize: 10, fontWeight: '800', color: colors.accent },
+  etaRow: { gap: 8 },
+  etaText: { fontSize: 12, fontWeight: '700', color: colors.navy },
+  gmapBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.navy,
+    borderRadius: 10,
+    paddingVertical: 9,
+  },
+  gmapBtnText: { color: colors.white, fontSize: 12, fontWeight: '800' },
   divider: { height: 1, backgroundColor: colors.line, marginVertical: 12 },
   subHeading: { fontSize: 13, fontWeight: '800', color: colors.navy, marginBottom: 8 },
-  itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  itemWrap: { marginBottom: 10, gap: 6 },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   itemThumb: { width: 46, height: 46, borderRadius: 10, backgroundColor: '#E7EEF4' },
   itemThumbFallback: { alignItems: 'center', justifyContent: 'center' },
   itemInfo: { flex: 1 },
   itemName: { fontSize: 13, fontWeight: '700', color: colors.navy },
   itemMeta: { marginTop: 2, fontSize: 12, color: colors.muted },
   itemPrice: { fontSize: 13, fontWeight: '800', color: colors.navy },
+  reviewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.navy,
+    borderRadius: 10,
+    paddingVertical: 7,
+  },
+  reviewBtnText: { fontSize: 12, fontWeight: '800', color: colors.navy },
+  reviewedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.successBg,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    alignSelf: 'flex-start',
+  },
+  reviewedText: { fontSize: 11, fontWeight: '700', color: colors.success },
   totalBox: {
     marginTop: 6,
     backgroundColor: colors.bg,
@@ -463,6 +953,7 @@ const styles = StyleSheet.create({
   discountText: { fontSize: 12, fontWeight: '700', color: colors.accent },
   totalLabel: { fontSize: 14, fontWeight: '700', color: colors.navy },
   totalValue: { fontSize: 17, fontWeight: '800', color: colors.navy },
+  paymentMeta: { fontSize: 12, color: colors.muted, marginTop: 2 },
   installmentInfo: { fontSize: 12, color: colors.accent, fontWeight: '700', marginTop: 2 },
   addressBox: {
     marginTop: 10,
@@ -553,4 +1044,127 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   shopBtnText: { color: colors.white, fontWeight: '800', fontSize: 14 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 41, 66, 0.48)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 18,
+  },
+  reviewModalCard: {
+    width: '100%',
+    maxWidth: 440,
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.line,
+    gap: 10,
+  },
+  reviewModalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  reviewModalTitle: { fontSize: 17, fontWeight: '800', color: colors.navy },
+  reviewModalClose: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewProductName: { fontSize: 14, fontWeight: '700', color: colors.muted },
+  starPickerRow: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginVertical: 4 },
+  reviewInput: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    padding: 12,
+    minHeight: 84,
+    fontSize: 14,
+    color: colors.text,
+    backgroundColor: colors.bg,
+  },
+  attachBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 10,
+    paddingVertical: 10,
+  },
+  attachBtnText: { fontSize: 13, fontWeight: '700', color: colors.navy },
+  reviewPreviewImg: { width: '100%', height: 130, borderRadius: 12, backgroundColor: '#E7EEF4' },
+  reviewError: { fontSize: 12, fontWeight: '700', color: colors.accent },
+  submitReviewBtn: {
+    backgroundColor: colors.navy,
+    height: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submitReviewText: { color: colors.white, fontSize: 14, fontWeight: '800' },
+  filterBar: { gap: 8, paddingVertical: 2 },
+  filterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  filterPillActive: { backgroundColor: colors.navy, borderColor: colors.navy },
+  filterPillText: { fontSize: 12, fontWeight: '700', color: colors.navy },
+  filterPillTextActive: { color: colors.white },
+  filterBadge: {
+    backgroundColor: colors.accentLight,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  filterBadgeActive: { backgroundColor: colors.accent },
+  filterBadgeText: { fontSize: 10, fontWeight: '800', color: colors.accent },
+  filterBadgeTextActive: { color: colors.white },
+  emptyFilter: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 28,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyFilterText: { fontSize: 13, color: colors.muted, fontWeight: '600' },
+  cardHeaderLeft: { flex: 1 },
+  cardHeaderRight: { alignItems: 'flex-end', gap: 6 },
+  detailChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  detailChipText: { fontSize: 11, fontWeight: '700', color: colors.navy },
+  detailModalCard: {
+    width: '100%',
+    maxWidth: 480,
+    maxHeight: '85%',
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.line,
+    gap: 10,
+  },
+  detailScroll: { maxHeight: 460 },
+  detailStatus: { marginTop: 8, fontSize: 13, fontWeight: '800', color: colors.accent },
+  detailMeta: { fontSize: 13, color: colors.text, lineHeight: 20 },
 });
